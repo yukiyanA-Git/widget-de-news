@@ -1,0 +1,169 @@
+{
+  "settings": {
+    "location_query": "東京都新宿区",
+    "location_data": {
+      "amedas_code": "44132",
+      "amedas_name": "東京",
+      "available_lines": [
+        {
+          "default": true,
+          "distance": "310m",
+          "keywords": [
+            "東京メトロ丸ノ内線",
+            "東京メトロ丸ノ内線",
+            "東京メトロ丸ノ内線"
+          ],
+          "name": "東京メトロ丸ノ内線",
+          "station": "新宿"
+        },
+        {
+          "default": true,
+          "distance": "360m",
+          "keywords": [
+            "東京メトロ副都心線",
+            "東京メトロ副都心線",
+            "東京メトロ副都心線"
+          ],
+          "name": "東京メトロ副都心線",
+          "station": "新宿三丁目"
+        },
+        {
+          "default": true,
+          "distance": "410m",
+          "keywords": [
+            "都営大江戸線",
+            "都営大江戸線",
+            "都営大江戸線"
+          ],
+          "name": "都営大江戸線",
+          "station": "新宿西口"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "山手線"
+          ],
+          "name": "山手線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "中央線",
+            "中央快速線"
+          ],
+          "name": "中央線(快速)"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "総武線",
+            "中央・総武各駅停車"
+          ],
+          "name": "中央・総武各駅停車"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "京浜東北線"
+          ],
+          "name": "京浜東北線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "埼京線"
+          ],
+          "name": "埼京線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "銀座線",
+            "東京メトロ銀座線"
+          ],
+          "name": "東京メトロ銀座線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "東横線",
+            "東急東横線"
+          ],
+          "name": "東急東横線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "小田急小田原線",
+            "小田急線"
+          ],
+          "name": "小田急線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "京王線"
+          ],
+          "name": "京王線"
+        },
+        {
+          "default": false,
+          "keywords": [
+            "西武池袋線"
+          ],
+          "name": "西武池袋線"
+        }
+      ],
+      "display_name": "東京都新宿区",
+      "lat": 35.69389,
+      "lon": 139.703613,
+      "nearest_station": "新宿駅 (310m)",
+      "office_code": "130000",
+      "query": "東京都新宿区",
+      "transit_feed_url": "https://transit.yahoo.co.jp/diainfo/area/4"
+    },
+    "amedas_show_metrics": true,
+    "amedas_show_radar": true,
+    "update_interval_minutes": 10,
+    "opacity": 0.94,
+    "smart_notify": true,
+    "auto_startup": false,
+    "show_launcher_on_startup": true,
+    "custom_news_sources": [],
+    "news_cards": [
+      {
+        "enabled": false,
+        "id": "news_1",
+        "source": "yahoo_top"
+      }
+    ],
+    "enabled_cards": [
+      "news"
+    ],
+    "calendar_settings": {
+      "chronos_local_path": "",
+      "chronos_uid": "",
+      "clock_mode": "digital",
+      "ical_url": "",
+      "manual_time": "",
+      "manual_title": "",
+      "show_seconds": true,
+      "show_stickies": false,
+      "sync_mode": "chronos"
+    },
+    "selected_transit_lines": [
+      "東京メトロ丸ノ内線",
+      "東京メトロ副都心線",
+      "都営大江戸線"
+    ],
+    "orb_pos": {
+      "x": 1681,
+      "y": 879
+    },
+    "clock_pos": {
+      "x": 1421,
+      "y": 4
+    }
+  },
+  "cards": []
+}
