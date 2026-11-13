@@ -8,6 +8,7 @@
 - 鉄道運行情報 (地域別フィード & 動的路線対応)
 """
 
+import os
 import io
 import math
 import re
@@ -711,13 +712,13 @@ def fetch_chronos_data(user_uid: str = "", local_path: str = "") -> Tuple[List[D
         paths_to_check = []
         if local_path and local_path.strip():
             paths_to_check.append(local_path.strip())
-        # 同一スクラッチ環境内のChronosデータ
-        alt_path = r"C:\Users\Iwamoto\.gemini\antigravity\scratch\calendar-scheduler\chronos-data.json"
+        # 同一スクラッチ環境内のChronosデータ（相対パスフォールバック）
+        parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        alt_path = os.path.join(parent_dir, "calendar-scheduler", "chronos-data.json")
         paths_to_check.append(alt_path)
 
         for p in paths_to_check:
             try:
-                import os
                 if os.path.exists(p):
                     with open(p, "r", encoding="utf-8") as f:
                         raw_data = json.load(f)

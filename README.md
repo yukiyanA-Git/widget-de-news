@@ -54,6 +54,6 @@
 
 ### 方法2: コマンドプロンプト / PowerShell
 ```bash
-cd C:\Users\Iwamoto\.gemini\antigravity\scratch\desktop-widget-news
+# プロジェクトフォルダで実行
 pyw main.py
 ```

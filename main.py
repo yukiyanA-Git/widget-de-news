@@ -627,6 +627,14 @@ class WidgetApp:
             bundled_cfg = get_resource_path("config.json")
             if os.path.exists(bundled_cfg):
                 target_config = bundled_cfg
+            else:
+                sample_cfg = os.path.join(get_app_dir(), "config.sample.json")
+                if os.path.exists(sample_cfg):
+                    target_config = sample_cfg
+                else:
+                    bundled_sample = get_resource_path("config.sample.json")
+                    if os.path.exists(bundled_sample):
+                        target_config = bundled_sample
 
         if os.path.exists(target_config):
             try:

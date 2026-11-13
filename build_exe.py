@@ -31,7 +31,8 @@ def build():
         f"--workpath={build_dir}",
         f"--icon={icon_ico}",
         "--add-data=assets;assets",
-        "--add-data=config.json;.",
+        "--add-data=config.json;." if os.path.exists(os.path.join(app_dir, "config.json")) else "--add-data=config.sample.json;.",
+        "--add-data=config.sample.json;." if os.path.exists(os.path.join(app_dir, "config.sample.json")) else "",
         "--hidden-import=PySide6",
         "--hidden-import=PySide6.QtCore",
         "--hidden-import=PySide6.QtGui",
@@ -48,6 +49,7 @@ def build():
         "--hidden-import=overlay_utils",
         main_py
     ]
+    cmd = [c for c in cmd if c]
 
 
     res = subprocess.run(cmd, cwd=app_dir, capture_output=True, text=True, encoding="utf-8", errors="replace")

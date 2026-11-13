@@ -1140,13 +1140,13 @@ class SettingsDialog(QDialog):
                 os.path.join(meipass, "assets"),
                 meipass
             ])
+        parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         base_dirs.extend([
             os.path.join(os.path.dirname(__file__), "assets", "icons"),
             os.path.join(os.path.dirname(__file__), "assets"),
             os.path.dirname(__file__),
-            r"C:\Users\mabou.DESKTOP-LEOA8QH\.gemini\antigravity\scratch\password-manager-app\assets\icons",
-            r"C:\Users\mabou.DESKTOP-LEOA8QH\.gemini\antigravity\scratch\sliding-sudoku\assets\icons",
-            r"C:\Users\Iwamoto\.gemini\antigravity\scratch\password-manager-app\assets\icons"
+            os.path.join(parent_dir, "password-manager-app", "assets", "icons"),
+            os.path.join(parent_dir, "sliding-sudoku", "assets", "icons")
         ])
         for d in base_dirs:
             p = os.path.join(d, icon_name)
