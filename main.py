@@ -14,11 +14,16 @@ import sys
 import os
 import json
 import winreg
+import gc
+import time
+import tempfile
+import ctypes
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QAction, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QSystemTrayIcon, QMenu, QMessageBox
 )
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from cards import (
     CARD_CLASSES, NewsCard, DisasterCard, TransitCard, AmedasCard, PcMonitorCard,
@@ -44,7 +49,28 @@ def get_resource_path(relative_path: str) -> str:
             return p
     return os.path.join(get_app_dir(), relative_path)
 
-CONFIG_FILE = os.path.join(get_app_dir(), "config.json")
+def get_config_file_path() -> str:
+    """設定ファイルを安定したユーザーディレクトリ(AppData/Roaming)に保存する"""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cfg_dir = os.path.join(appdata, "widget_de_news")
+        try:
+            os.makedirs(cfg_dir, exist_ok=True)
+            return os.path.join(cfg_dir, "config.json")
+        except Exception:
+            pass
+    return os.path.join(get_app_dir(), "config.json")
+
+def is_running_from_temp() -> bool:
+    """ZIP内直接起動など、一時フォルダ(Temp)配下からの実行かどうかを判定"""
+    if not getattr(sys, 'frozen', False):
+        return False
+    exe_path = os.path.abspath(sys.executable).lower()
+    temp_dir = os.path.abspath(tempfile.gettempdir()).lower()
+    return exe_path.startswith(temp_dir) or "\\appdata\\local\\temp\\" in exe_path
+
+SINGLE_INSTANCE_KEY = "widget_de_news_single_instance_v1"
+CONFIG_FILE = get_config_file_path()
 APP_REG_NAME = "widgetでnews"
 ICON_PATH = get_resource_path(os.path.join("assets", "app_icon.png"))
 
@@ -78,6 +104,14 @@ class WidgetApp:
 
         self.cards = {}
         self.card_types = {}
+        self._saved_card_states = {}
+        self._active_settings_dlg = None
+
+        # 二重起動防止用ローカルサーバーを開始
+        QLocalServer.removeServer(SINGLE_INSTANCE_KEY)
+        self.instance_server = QLocalServer(self.app)
+        self.instance_server.newConnection.connect(self._on_new_instance_connection)
+        self.instance_server.listen(SINGLE_INSTANCE_KEY)
 
         # 初期地域解決 (サンプル・デフォルト: 東京都新宿区)
         default_loc = location_resolver.resolve_location("東京都新宿区")
@@ -161,14 +195,41 @@ class WidgetApp:
         if self.settings.get("show_launcher_on_startup", True) or not any_visible:
             QTimer.singleShot(150, self.open_settings_dialog)
 
+        # 一時フォルダ(ZIP内直接起動等)からの起動を検知した場合は案内を表示
+        if is_running_from_temp():
+            QTimer.singleShot(400, self._warn_temp_launch)
+
+    def _warn_temp_launch(self):
+        msg = QMessageBox()
+        msg.setWindowFlags(msg.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
+        msg.setIcon(QMessageBox.Icon.Warning)
+        msg.setWindowTitle("展開してから起動してください - widgetでnews")
+        msg.setText(
+            "ZIPファイルの中から直接起動されたか、一時フォルダから実行されています。\n\n"
+            "設定自体は AppData フォルダに自動保存されますが、次回起動や安定した動作のため、\n"
+            "ZIPファイルを任意のフォルダ（デスクトップやドキュメント等）へ\n"
+            "すべて展開（解凍）してから「widgetでnews.exe」を起動してください。"
+        )
+        msg.exec()
+
+    def _on_new_instance_connection(self):
+        socket = self.instance_server.nextPendingConnection()
+        if socket:
+            socket.waitForReadyRead(200)
+            data = bytes(socket.readAll()).decode("utf-8", errors="ignore")
+            socket.close()
+            socket.deleteLater()
+            if "SHOW_SETTINGS" in data or not data:
+                self.open_settings_dialog()
+
     def init_tray(self):
         self.tray = QSystemTrayIcon(get_app_icon(), self.app)
-        self.tray.setToolTip("widgetでnews")
+        self.tray.setToolTip("widgetでnews（クリックで設定を開く / 右クリックでメニュー）")
         self.tray.activated.connect(self.on_tray_activated)
 
         menu = QMenu()
 
-        act_settings = QAction("⚙️ 設定", menu)
+        act_settings = QAction("⚙️ 設定を開く (ウィジェット管理・地域)", menu)
         act_settings.triggered.connect(self.open_settings_dialog)
         menu.addAction(act_settings)
 
@@ -410,11 +471,33 @@ class WidgetApp:
             self.act_toggle_visible.setText("👀 すべて非表示")
 
 
+    def _bring_dialog_to_front(self, widget):
+        """カード等の最前面ウィンドウより確実に手前に表示する"""
+        widget.show()
+        widget.raise_()
+        widget.activateWindow()
+        try:
+            hwnd = int(widget.winId())
+            # HWND_TOPMOST = -1, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW = 0x0043
+            ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)
+        except Exception:
+            pass
+
     def open_settings_dialog(self):
+        if self._active_settings_dlg is not None:
+            self._bring_dialog_to_front(self._active_settings_dlg)
+            return
+
         dlg = SettingsDialog(self.settings)
+        dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowType.WindowStaysOnTopHint)
+        self._active_settings_dlg = dlg
         dlg.opacity_preview.connect(self.preview_opacity)
         dlg.settings_changed.connect(self.apply_new_settings)
+        QTimer.singleShot(50, lambda: self._active_settings_dlg and self._bring_dialog_to_front(self._active_settings_dlg))
         dlg.exec()
+        self._active_settings_dlg = None
+        dlg.deleteLater()
+        gc.collect()
 
     def preview_opacity(self, opacity: float):
         for card in self.cards.values():
@@ -511,7 +594,8 @@ class WidgetApp:
                     for c in card_instances:
                         c.show()
                 else:
-                    self.create_card(ctype, auto_show=True)
+                    cid = f"{ctype}_1"
+                    self.create_card(ctype, card_id=cid, state=self._saved_card_states.get(cid), auto_show=True)
             else:
                 for c in card_instances:
                     c.hide()
@@ -624,17 +708,21 @@ class WidgetApp:
         saved_states = {}
         target_config = CONFIG_FILE
         if not os.path.exists(target_config):
-            bundled_cfg = get_resource_path("config.json")
-            if os.path.exists(bundled_cfg):
-                target_config = bundled_cfg
+            legacy_cfg = os.path.join(get_app_dir(), "config.json")
+            if os.path.exists(legacy_cfg):
+                target_config = legacy_cfg
             else:
-                sample_cfg = os.path.join(get_app_dir(), "config.sample.json")
-                if os.path.exists(sample_cfg):
-                    target_config = sample_cfg
+                bundled_cfg = get_resource_path("config.json")
+                if os.path.exists(bundled_cfg):
+                    target_config = bundled_cfg
                 else:
-                    bundled_sample = get_resource_path("config.sample.json")
-                    if os.path.exists(bundled_sample):
-                        target_config = bundled_sample
+                    sample_cfg = os.path.join(get_app_dir(), "config.sample.json")
+                    if os.path.exists(sample_cfg):
+                        target_config = sample_cfg
+                    else:
+                        bundled_sample = get_resource_path("config.sample.json")
+                        if os.path.exists(bundled_sample):
+                            target_config = bundled_sample
 
         if os.path.exists(target_config):
             try:
@@ -650,13 +738,15 @@ class WidgetApp:
             except Exception as e:
                 print(f"Error loading config: {e}")
 
-        # 固定カード（disaster, amedas, transit, pc_monitor）の生成・状態復元
+        self._saved_card_states = dict(saved_states)
+
+        # 固定カード（disaster, amedas, transit, pc_monitor）の生成・状態復元（メモリ削減のためONのみ生成）
         enabled_types = set(self.settings.get("enabled_cards", ["disaster", "amedas", "transit", "pc_monitor", "news", "clock_calendar"]))
         for ctype in ["disaster", "amedas", "transit", "pc_monitor"]:
             cid = f"{ctype}_1"
-            st = saved_states.get(cid)
-            is_enabled = (ctype in enabled_types)
-            self.create_card(ctype, card_id=cid, state=st, auto_show=is_enabled)
+            if ctype in enabled_types:
+                st = saved_states.get(cid)
+                self.create_card(ctype, card_id=cid, state=st, auto_show=True)
 
         # 透過時計ウィンドウ ＆ 独立透過予定ウィンドウ ＆ 独立○スイッチの復元
         screen = self.app.primaryScreen()
@@ -777,12 +867,25 @@ class WidgetApp:
         for card_id, card in self.cards.items():
             c_type = self.card_types.get(card_id)
             if c_type:
+                st = card.get_state()
+                self._saved_card_states[card_id] = st
                 data["cards"].append({
                     "id": card_id,
                     "type": c_type,
-                    "state": card.get_state()
+                    "state": st
                 })
+        # 遅延生成で未インスタンス化のカード状態も保持
+        for card_id, st in self._saved_card_states.items():
+            if card_id not in self.cards:
+                c_type = card_id.rsplit("_", 1)[0] if "_" in card_id else card_id
+                if c_type in ("disaster", "amedas", "transit", "pc_monitor"):
+                    data["cards"].append({
+                        "id": card_id,
+                        "type": c_type,
+                        "state": st
+                    })
         try:
+            os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
             with open(CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
         except Exception as e:
@@ -809,6 +912,35 @@ class WidgetApp:
         return self.app.exec()
 
 
+_instance_mutex = None
+
+def acquire_single_instance_mutex() -> bool:
+    """Windows Named Mutex による高速・確実な二重起動防止"""
+    global _instance_mutex
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        _instance_mutex = kernel32.CreateMutexW(None, False, "Local\\widget_de_news_single_instance_mutex_v1")
+        last_err = ctypes.get_last_error()
+        if last_err == 183:  # ERROR_ALREADY_EXISTS
+            return False
+    except Exception:
+        pass
+    return True
+
+
 if __name__ == "__main__":
+    qt_app = QApplication.instance() or QApplication(sys.argv)
+    if not acquire_single_instance_mutex():
+        for _ in range(15):
+            probe_socket = QLocalSocket()
+            probe_socket.connectToServer(SINGLE_INSTANCE_KEY)
+            if probe_socket.waitForConnected(200):
+                probe_socket.write(b"SHOW_SETTINGS")
+                probe_socket.waitForBytesWritten(300)
+                probe_socket.disconnectFromServer()
+                break
+            time.sleep(0.2)
+        sys.exit(0)
+
     app = WidgetApp()
     sys.exit(app.run())

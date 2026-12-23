@@ -10,7 +10,7 @@
 import os
 import sys
 import copy
-from PySide6.QtCore import Qt, Signal, QTimer, QUrl
+from PySide6.QtCore import Qt, Signal, QTimer, QUrl, QEvent
 from PySide6.QtGui import QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -229,9 +229,22 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(grp)
 
-        desc = QLabel("💡 チェックを入れたカードがデスクトップ上に展開されます。\nカード右下のリサイズグリップ(3本斜線)でいつでもサイズ変更できます。")
-        desc.setStyleSheet("color: #94a3b8; font-size: 11px; line-height: 1.4;")
-        layout.addWidget(desc)
+        # クイック操作ガイド（空白解消＆分かりやすい導線案内）
+        grp_guide = QGroupBox("💡 基本操作・設定の開き方ガイド")
+        guide_layout = QVBoxLayout(grp_guide)
+        guide_layout.setSpacing(6)
+        guide_items = [
+            "• <b>設定の再表示</b>: 各カード右上の <b>「⚙」ボタン</b>、またはタスクバー右下の<b>トレイアイコンをクリック</b>していつでも開けます。（アプリを再起動しても既存の設定画面が前面に出ます）",
+            "• <b>移動とサイズ調整</b>: カード上部のタイトルバーをドラッグして配置、右下の<b>斜線グリップ</b>で自由にリサイズできます。",
+            "• <b>最前面固定</b>: 各カードの <b>「📌」ボタン</b>で、他ウィンドウの手前に常時表示するか切り替えられます。",
+            "• <b>時計＆予定</b>: デスクトップ上の小さな丸い <b>「○」ボタン</b> をドラッグして移動、クリックで時計モード・サイズ・文字色のリモコンが開きます。"
+        ]
+        for text in guide_items:
+            lbl = QLabel(text)
+            lbl.setWordWrap(True)
+            lbl.setStyleSheet("color: #cbd5e1; font-size: 11px; line-height: 1.4;")
+            guide_layout.addWidget(lbl)
+        layout.addWidget(grp_guide)
         layout.addStretch()
 
     # --- 1.5 時計・カレンダータブ ---
@@ -477,8 +490,15 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.lbl_loc_resolved)
 
         # 路線監視グループ
-        grp_lines = QGroupBox("🚆 監視する鉄道路線 (地域・最寄り駅対応)")
+        grp_lines = QGroupBox("🚆 監視する鉄道路線 (最寄り・主要路線を優先表示)")
         self.lines_layout = QVBoxLayout(grp_lines)
+        self.lines_layout.setSpacing(6)
+
+        lbl_line_criteria = QLabel("※ 最寄り駅（徒歩圏内の検出路線）または地域の主要路線が自動でONになります。")
+        lbl_line_criteria.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        lbl_line_criteria.setWordWrap(True)
+        self.lines_layout.addWidget(lbl_line_criteria)
+
         self.line_checkboxes = []
 
         scroll = QScrollArea()
@@ -511,12 +531,70 @@ class SettingsDialog(QDialog):
             lbl_empty.setStyleSheet("color: #94a3b8; font-size: 11px; font-style: italic;")
             self.lines_container.addWidget(lbl_empty)
         else:
-            for line in available:
-                name = line["name"]
-                chk = QCheckBox(name)
-                chk.setChecked(name in selected)
-                self.line_checkboxes.append(chk)
-                self.lines_container.addWidget(chk)
+            # 優先路線（最寄り駅情報あり、またはdefault=True）とその他（周辺・広域路線）に整理
+            primary_lines = [l for l in available if l.get("station") or l.get("default")]
+            other_lines = [l for l in available if not (l.get("station") or l.get("default"))]
+
+            if primary_lines:
+                lbl_pri = QLabel("📍 検出地域の優先・最寄り路線（自動ON対象）")
+                lbl_pri.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: bold; margin-top: 2px;")
+                self.lines_container.addWidget(lbl_pri)
+                for line in primary_lines:
+                    name = line["name"]
+                    st_info = ""
+                    if line.get("station"):
+                        dist = f" {line['distance']}" if line.get("distance") else ""
+                        st_info = f" ({line['station']}駅{dist})"
+                    auto_tag = " [自動ON]" if line.get("default", False) else ""
+                    chk = QCheckBox(f"{name}{st_info}{auto_tag}")
+                    chk.setProperty("line_name", name)
+                    chk.setChecked(name in selected)
+                    self.line_checkboxes.append(chk)
+                    self.lines_container.addWidget(chk)
+
+            if other_lines:
+                has_selected_other = any(l["name"] in selected for l in other_lines)
+                other_box = QWidget()
+                other_layout = QVBoxLayout(other_box)
+                other_layout.setContentsMargins(12, 2, 0, 2)
+                other_layout.setSpacing(5)
+                other_box.setVisible(has_selected_other)
+
+                btn_toggle_other = QPushButton(
+                    f"{'▼' if has_selected_other else '▶'} その他の周辺・広域路線 ({len(other_lines)}件)"
+                )
+                btn_toggle_other.setStyleSheet("""
+                    QPushButton {
+                        background: rgba(30, 41, 59, 0.7);
+                        color: #cbd5e1;
+                        border: 1px solid rgba(148, 163, 184, 0.25);
+                        border-radius: 5px;
+                        padding: 4px 10px;
+                        font-size: 11px;
+                        text-align: left;
+                    }
+                    QPushButton:hover { background: rgba(56, 189, 248, 0.15); color: #ffffff; }
+                """)
+
+                def toggle_others():
+                    vis = not other_box.isVisible()
+                    other_box.setVisible(vis)
+                    btn_toggle_other.setText(
+                        f"{'▼' if vis else '▶'} その他の周辺・広域路線 ({len(other_lines)}件)"
+                    )
+
+                btn_toggle_other.clicked.connect(toggle_others)
+                self.lines_container.addWidget(btn_toggle_other)
+
+                for line in other_lines:
+                    name = line["name"]
+                    chk = QCheckBox(name)
+                    chk.setProperty("line_name", name)
+                    chk.setChecked(name in selected)
+                    self.line_checkboxes.append(chk)
+                    other_layout.addWidget(chk)
+
+                self.lines_container.addWidget(other_box)
 
         self.lines_container.addStretch()
 
@@ -786,8 +864,21 @@ class SettingsDialog(QDialog):
 
     def remove_custom_rss(self):
         row = self.list_custom_rss.currentRow()
-        if row >= 0:
-            sources = self.settings.get("custom_news_sources", [])
+        if row < 0:
+            QMessageBox.information(self, "削除", "削除するカスタムRSSを一覧から選択してください。")
+            return
+        sources = self.settings.get("custom_news_sources", [])
+        if row < len(sources):
+            target_name = sources[row].get("name", "選択されたRSS")
+            res = QMessageBox.question(
+                self,
+                "カスタムRSSの削除確認",
+                f"カスタムRSS「{target_name}」を削除してもよろしいですか？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No
+            )
+            if res != QMessageBox.StandardButton.Yes:
+                return
             del sources[row]
             self.populate_custom_rss_list()
             self.populate_news_card_list()
@@ -888,7 +979,10 @@ class SettingsDialog(QDialog):
         self.settings["enabled_cards"] = enabled
 
         # 2. 監視路線
-        selected_lines = [chk.text() for chk in self.line_checkboxes if chk.isChecked()]
+        selected_lines = [
+            (chk.property("line_name") or chk.text())
+            for chk in self.line_checkboxes if chk.isChecked()
+        ]
         if not selected_lines:
             # チェックが1つもない場合はデフォルト路線をセット
             available = self.settings.get("location_data", {}).get("available_lines", [])
@@ -935,6 +1029,9 @@ class SettingsDialog(QDialog):
     def setup_promo_banner(self, parent_layout):
         ad_frame = QFrame()
         ad_frame.setObjectName("yukiyanArtBanner")
+        ad_frame.setToolTip("マウスを乗せている間は自動切り替えを一時停止します")
+        self.ad_frame = ad_frame
+        ad_frame.installEventFilter(self)
         ad_frame.setStyleSheet("""
             QFrame#yukiyanArtBanner {
                 background-color: rgba(17, 24, 39, 0.95);
@@ -1125,11 +1222,19 @@ class SettingsDialog(QDialog):
 
         parent_layout.addWidget(ad_frame)
 
-        # 初期表示 ＆ 6秒ごとの自動ローテーションタイマー開始
+        # 初期表示 ＆ 12秒ごとの自動ローテーションタイマー開始（ホバー中は一時停止）
         self.update_promo_card()
         self.promo_timer = QTimer(self)
         self.promo_timer.timeout.connect(lambda: self.rotate_promo(1))
-        self.promo_timer.start(6000)
+        self.promo_timer.start(12000)
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "ad_frame", None) and hasattr(self, "promo_timer"):
+            if event.type() == QEvent.Type.Enter:
+                self.promo_timer.stop()
+            elif event.type() == QEvent.Type.Leave:
+                self.promo_timer.start(12000)
+        return super().eventFilter(obj, event)
 
     def get_promo_icon_path(self, icon_name: str) -> str:
         meipass = getattr(sys, '_MEIPASS', None)

@@ -172,8 +172,23 @@ class WidgetWindow(QWidget):
         self.btn_refresh.clicked.connect(self.request_refresh)
 
         self.btn_settings = QPushButton("⚙")
-        self.btn_settings.setToolTip("設定")
-        self.btn_settings.setStyleSheet(btn_style)
+        self.btn_settings.setToolTip("設定を開く (ウィジェット選択・地域・ニュース / タスクトレイからも開けます)")
+        self.btn_settings.setStyleSheet("""
+            QPushButton {
+                background: rgba(56, 189, 248, 0.14);
+                color: #bae6fd;
+                border: 1px solid rgba(56, 189, 248, 0.25);
+                border-radius: 4px;
+                font-size: 11px;
+                padding: 2px 5px;
+                min-width: 18px;
+                max-height: 18px;
+            }
+            QPushButton:hover {
+                background: rgba(56, 189, 248, 0.35);
+                color: #ffffff;
+            }
+        """)
         self.btn_settings.clicked.connect(self.settings_requested.emit)
 
         self.btn_collapse = QPushButton("▲")
